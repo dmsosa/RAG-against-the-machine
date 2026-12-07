@@ -1,19 +1,45 @@
 [project]
 name = "rag"
 version = "0.1.0"
-description = "Add your description here"
+description = "Retrieval Augmented Generation project"
 readme = "README.md"
+authors = [
+    {
+        name = "durisosa", email = "durisosa@student.42madird.com"
+    }
+]
 requires-python = ">=3.10"
 dependencies = [
     "fire>=0.7.1",
     "flake8>=7.4.1",
     "mypy>=2.4.1",
     "pydantic>=2.14.4",
+    "tqdm>=4.70.1",
 ]
 
-[project.scripts]
-rag = "rag:main"
+[tool.uv]
+package = false
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+ignore_missing_imports = true
+# `mypy .` must only check our code, not the corpora under data/,
+# tests/data/ and tests/test_corpus/.
+exclude = ['^\.venv/', '^data/', '^tests/data/', '^tests/test_corpus/',
+           '^build/', '^dist/']
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+# Only our tests (data/raw/vllm-0.10.1 and the Fly-in corpus in
+# tests/test_corpus ship their own test suites).
+testpaths = ["tests"]
+addopts = "--ignore=tests/test_corpus"
+# Project root on sys.path so tests can `import src`.
+pythonpath = ["."]

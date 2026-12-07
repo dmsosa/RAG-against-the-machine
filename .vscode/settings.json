@@ -1,3 +1,10 @@
 {
-	"cmake.sourceDirectory": "/sgoinfre/students/durisosa/rag/vllm-0.10.1"
+	"cmake.sourceDirectory": "/sgoinfre/students/durisosa/rag/vllm-0.10.1",
+	"python.analysis.extraPaths": [
+		"${workspaceFolder}"
+	],
+	"python.analysis.autoSearchPaths": false,
+	"python.analysis.importFormat": "absolute",
+	"python.analysis.autoImportCompletions": true,
+	"python-envs.defaultEnvManager": "ms-python.python:system"
 }
