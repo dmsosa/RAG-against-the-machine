@@ -1,18 +1,31 @@
 
 from src.chunk.chunk import ChunkStrategy
 from src.model.models import Chunk, Document
+from typing import Any
+
+from src.chunk.chunk import ChunkStrategy, Language
+from src.chunk.chunker_character import ChunkStrategyCharRecursive
 
 
-class ChunkStrategyPython(ChunkStrategy):
+class ChunkStrategyPython(ChunkStrategyCharRecursive):
+    """Attempts to split the text along Python syntax."""
+    def model_post_init(self, __context: Any) -> None:
+        # runs after validation, on every construction path
+        # (including model_validate, from_json, etc.)
+        self.separators = self.get_separators_for_language(Language.PYTHON)
 
-	def chunk(self, doc: Document) -> Chunk:
+
+
+class ChunkStrategyPy(ChunkStrategy):
+
+	def chunk_text(self, doc: Document) -> list[str]:
 		"""
 		Split a python document into chunks.
 
 		Uses semantic boundaries to avoid creating chunks
 		with poor context.
 		"""
-		text = doc.text
+		text = text
 		start = 0
 		size = self.max_chunk_size
 		results = []
@@ -29,6 +42,8 @@ class ChunkStrategyPython(ChunkStrategy):
 		            text=chunk
 				))
 
-			start = end - self.overlap
+			start = end - self.chunk_overlap
 
 		return results
+
+	

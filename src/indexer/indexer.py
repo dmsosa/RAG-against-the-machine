@@ -1,7 +1,8 @@
 from pathlib import Path
 from typing import Any
 
-from src.chunk.chunker_md import ChunkStrategyMd, ChunkStrategySimple
+from src.chunk.chunker_character import ChunkStrategyCharRecursive
+from src.chunk.chunker_md import ChunkStrategyMd
 from src.chunk.chunker_py import ChunkStrategyPython
 from src.model import Chunk, \
     Corpus, \
@@ -9,11 +10,8 @@ from src.model import Chunk, \
 from pydantic import BaseModel, DirectoryPath, Field
 from src.indexer.reader import CorpusReader
 from tqdm import tqdm
-import json
-
 from src.utils import print_chunks
-
-
+from src.utils.utils import print_chunks_str
 
 class Indexer(BaseModel):
     max_chunk_size: int = Field(gt=0, le=2000, default=2000)
@@ -33,7 +31,7 @@ class Indexer(BaseModel):
         chunkermd = ChunkStrategyMd(
             max_chunk_size=self.max_chunk_size
             )
-        chunkersplit = ChunkStrategySimple(
+        chunkerrecursive = ChunkStrategyCharRecursive(
             max_chunk_size=self.max_chunk_size
             )
         i = 0
@@ -48,11 +46,11 @@ class Indexer(BaseModel):
             res = None
             try:
                 if doc.file_path.endswith(".py"):
-                    res = chunkersplit.chunk(doc)
+                    res = chunkerrecursive.chunk_text(doc)
                 elif doc.file_path.endswith((".md", ".txt")):
-                    res = chunkersplit.chunk(doc)
+                    res = chunkerrecursive.chunk_text(doc)
                 else:
-                    res = chunkersplit.chunk(doc)
+                    res = chunkerrecursive.chunk_text(doc)
                 i += 1
             except Exception as e:
                 print(
@@ -71,4 +69,4 @@ class Indexer(BaseModel):
         print(
             f"Index done, succesfully chunked {len(chunks)} files."
             )
-        print_chunks(chunks, full=True)
+        print_chunks_str(chunks, full=True)
