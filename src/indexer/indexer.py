@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any
 
-from src.chunk.chunker_character import ChunkStrategyCharRecursive
+from src.chunk.chunker_character import ChunkStrategyChar, ChunkStrategyCharRecursive
 from src.chunk.chunker_md import ChunkStrategyMd
 from src.chunk.chunker_py import ChunkStrategyPython
 from src.model import Chunk, \
@@ -34,6 +34,9 @@ class Indexer(BaseModel):
         chunkerrecursive = ChunkStrategyCharRecursive(
             max_chunk_size=self.max_chunk_size
             )
+        chunkertext = ChunkStrategyChar(
+            max_chunk_size=self.max_chunk_size
+            )
         i = 0
         for doc in tqdm(
             docs,
@@ -46,9 +49,9 @@ class Indexer(BaseModel):
             res = None
             try:
                 if doc.file_path.endswith(".py"):
-                    res = chunkerrecursive.chunk_text(doc)
+                    res = chunkertext.chunk_text(doc)
                 elif doc.file_path.endswith((".md", ".txt")):
-                    res = chunkerrecursive.chunk_text(doc)
+                    res = chunkertext.chunk_text(doc)
                 else:
                     res = chunkerrecursive.chunk_text(doc)
                 i += 1

@@ -93,7 +93,7 @@ class CorpusReader(BaseModel):
     def read_protected(self) -> Corpus:
         checked_files = self._checked_files()
         files_read: list[Document] = []
-        skipped: list[Document] = []
+        skipped: list[str] = []
         for file in tqdm(
             checked_files,
             desc="Corpus reading in progres...",

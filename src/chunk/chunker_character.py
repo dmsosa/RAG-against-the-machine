@@ -10,8 +10,8 @@ from src.model.models import Chunk, Document
 
 
 class ChunkStrategyChar(ChunkStrategy):
-    separator: tuple[str, ...] = Field(
-        default="\n\n"
+    separators: list[str] = Field(
+        default=["\n\n"]
         )
     is_sep_regexp: bool = False
 
@@ -24,105 +24,64 @@ class ChunkStrategyChar(ChunkStrategy):
         uses the paragraph separator...
         
         Receives:
-        text
-        separators
-        chunk_size
-        overlap
-        len_function
+        Document (text and file_path) to be chunked
 
         Returns:
         a list of chunks (a text with also metadata indicating
         properties like start_index and end_index)
 
-        the base case of this recursive function is the one
-        where the text itself is less than chunk_size,
-        or also when there are no more separators left.
-        In the latter case, it will just do a hard_cut as
-        the TextSplitter Strategy would do. Note this will
-        only happen if we receive a ridiculously long word
-        that exceed chunk size, like:
-        Supercalifragilisticexpialidocious
-        
-        After splitting, we iterate through each part
-        It creates a buffer, which is the one that will be
-        added to the return array, if adding a 
-        given part to the buffer is still less than chunk_size,
-        it gots accepted as official part of the buffer.
-
-        Otherwise, the buffer is added to the array and
-        if the length of the part itself fits chunk_size,
-        it is assigned to be the next buffer.
-
-        In case appending the buffer + part, and also the
-        part itself exceed the buffer size, 
-        with poor context.
+        It will split with regular expression, and then merge
+        the splits until they fit chunk_size
         """
-        return self._split_recursive(text, self.separators)
+        sep_pattern = (
+            self.separators[0] if self.is_sep_regexp else re.escape(self.separators[0])
+            )
 
+        text = doc.text
+        splits = _split_text_with_regex(
+            text, sep_pattern, keep_separator=self.keep_separator
+        )
 
-    def _hard_cut(self, text: str) -> list[str]:
-        step = max(1, self.max_chunk_size - self.chunk_overlap)
-        return [
-            text[i : i + self.max_chunk_size]
-            for i in range(0, len(text), step)
-        ]
+        lookaround_prefixes = ("(?=", "(?<!", "(?<=", "(?!")
+        is_lookaround = self.is_sep_regexp and any(
+            self._separator.startswith(p) for p in lookaround_prefixes
+        )
 
-    def _split_recursive(self, text: str, seps: tuple[str]) -> list[str]:
+        merge_sep = ""
+        if not (self.keep_separator or is_lookaround):
+            merge_sep = self.separators[0]
 
-        if self.len_fn(text) <= self.max_chunk_size:
-            return [text] if text else []
-
-        sep = seps[0]
-        next_seps = seps[1:]
-
-        if sep == "":
-            return self._hard_cut(text)
-
-        parts = text.split(sep)
-        final_chunks: list[str] = []
-        buffer = ""
-
-        for part in parts:
-            candidate = f"{buffer}{sep}{part}" if buffer else part
-
-            if self.len_fn(part) <= self.max_chunk_size:
-                buffer = candidate
-            else:
-                if buffer:
-                    final_chunks.append(buffer)
-                    buffer = ""
-                else:
-                    # Recursively break oversized parts
-                    sub_chunks = self._split_recursive(part, next_seps)
-                    if sub_chunks:
-                        # Keep the last chunk of this
-                        # function in case it can be merged later
-                        final_chunks.extend(sub_chunks[:-1])
-                        buffer = sub_chunks[-1]
-
-        if buffer:
-            final_chunks.append(buffer)
-
-        return final_chunks
-
+        return self._merge_splits(splits, merge_sep)
 
 def _split_text_with_regex(
         text: str, separator: str, *,
         keep_separator: bool | Literal["start", "end"]
 ) -> list[str]:
-
     if separator:
         if keep_separator:
-            parts = re.split(f"({separator})", text)
+            parts_with_sep = re.split(f"({separator})", text)
+            parts = list(parts_with_sep)
             if keep_separator == "end":
-                pass
+                for i in range(0, len(parts_with_sep) - 1, 2):
+                    parts[i] = parts_with_sep[i] + parts_with_sep[i + 1]
+            else:
+                for i in range(1, len(parts_with_sep), 2):
+                    parts[i - 1] = parts_with_sep[i - 1] + parts_with_sep[i]
+            if len(parts_with_sep) % 2 == 0:
+                parts += parts_with_sep[-1:]
+            if keep_separator == "end":
+                parts = [*parts, parts_with_sep[-1]]
+            else:
+                parts = [parts_with_sep[0], *parts]
         else:
             parts = re.split(separator, text)
     else:
         parts = list(text)
     return [s for s in parts if s]
+
+
 class ChunkStrategyCharRecursive(ChunkStrategy):
-    separators: tuple[str, ...] = Field(
+    separators: list[str] = Field(
         default=["\n\n", "\n", ". ", " ", ""]
         )
 
@@ -219,6 +178,8 @@ class ChunkStrategyCharRecursive(ChunkStrategy):
                 if buffer:
                     final_chunks.append(buffer)
                     buffer = ""
+                if self.len_fn(part) <= self.max_chunk_size:
+                    buffer = part
                 else:
                     # Recursively break oversized parts
                     sub_chunks = self._split_recursive(part, next_seps)

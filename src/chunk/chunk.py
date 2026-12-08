@@ -44,8 +44,9 @@ class ChunkStrategy(ABC, BaseModel):
     len_fn: Callable[[str], int] = len
     keep_separator: bool | Literal["start", "end"] = False,  # noqa: FBT001,FBT002
     add_start_index: bool = False,  # noqa: FBT001,FBT002
-    strip_whitespace: bool = True,  # noqa: FBT001,FBT002
-
+    _strip_whitespace: bool = True,  # noqa: FBT001,FBT002
+    is_sep_regexp: bool = False
+ 
     def model_post_init(self, _ctx: Any):
         if self.chunk_overlap >= self.max_chunk_size:
             msg = (
@@ -67,19 +68,56 @@ class ChunkStrategy(ABC, BaseModel):
         """
         raise NotImplementedError("Subclasses must implement chunk(doc)")
 
-    def _merge_splits(self, splits: Iterable[str], separator: str) -> list[str]:
+    def _join_chunks(self, chunks: list[str], separator: str) -> str | None:
+        text = separator.join(chunks)
+        if self._strip_whitespace:
+            text = text.strip()
+        return text or None
+
+    def _merge_splits(
+            self,
+            splits: Iterable[str],
+            separator: str
+            ) -> list[str]:
         # After splitting a text with regexp or with separator
         # Join the parts just until they fit within max_chunk_size
+        separator_len = self.len_fn(separator)
+        total = 0
+        merged = []
+        current_merge: list[str] = []
 
         for part in splits:
             len_ = self.len_fn(part)
             if (
-                total + len_ + (separator_len if len(current_doc) > 0 else 0)
+                total + len_ + (separator_len if len(current_merge) > 0 else 0)
                 > self.max_chunk_size
                 ):
-                pass
-            else:
-                pass
+                if len(current_merge) > 0:
+                    merge = self._join_chunks(current_merge, separator)
+                    if merge is not None:
+                        merged.append(merge)
+
+                    # Keep on popping if:
+                    # - we have a larger chunk than in the chunk overlap
+                    # - or if we still have any chunks and the length is long
+                    while total > self.chunk_overlap or (
+                        total + len_ + (
+                            separator_len if len(current_merge) > 0 else 0
+                            ) > self.max_chunk_size
+                    ):
+                        total -= self.len_fn(current_merge[0]) + (
+                            separator_len if len(current_merge) > 1 else 0
+                        )
+                        current_merge = current_merge[1:]
+                
+            current_merge.append(part)
+            total += len_ + (separator_len if len(current_merge) > 1 else 0)
+
+        merge = self._join_chunks(current_merge, separator)
+        if merge is not None:
+            merged.append(merge)
+
+        return merged
 
     @staticmethod
     def get_separators_for_language(language: Language) -> list[str]:

@@ -1,7 +1,6 @@
 
 
 
-from src.chunk.chunk import ChunkStrategy
 from src.model.models import Chunk, Document
 from typing import Any
 
@@ -15,33 +14,36 @@ class ChunkStrategyMd(ChunkStrategyCharRecursive):
         # runs after validation, on every construction path
         # (including model_validate, from_json, etc.)
         self.separators = self.get_separators_for_language(Language.MARKDOWN)
-
+        self._is_separator_regex = True
+        return super().model_post_init(__context)
+   
 
 
 class ChunkStrategyFixedSize(ChunkStrategy):
-	def chunk_text(self, doc: Document) -> list[str]:
-		"""
-		Split a python document into chunks.
+        
+    def chunk_text(self, doc: Document) -> list[str]:
+        """
+        Split a python document into chunks.
 
-		Uses semantic boundaries to avoid creating chunks
-		with poor context.
-		"""
-		start = 0
-		size = self.max_chunk_size
-		results = []
+        Uses semantic boundaries to avoid creating chunks
+        with poor context.
+        """
+        start = 0
+        size = self.max_chunk_size
+        results = []
 
-		while start < len(text):
-			end = min(start + size, len(text))
+        while start < len(text):
+            end = min(start + size, len(text))
 
-			chunk = text[start:end]
-			if chunk.strip():
-				results.append(Chunk(
-		            file_path=doc.file_path,
-		            first_character_index=start,
-		            last_character_index=end,
-		            content=chunk
-				))
+            chunk = text[start:end]
+            if chunk.strip():
+                results.append(Chunk(
+                    file_path=doc.file_path,
+                    first_character_index=start,
+                    last_character_index=end,
+                    content=chunk
+                ))
 
-			start = end - self.chunk_overlap
+            start = end - self.chunk_overlap
 
-		return results
+        return results
