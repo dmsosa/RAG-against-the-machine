@@ -60,19 +60,21 @@ def _split_text_with_regex(
     if separator:
         if keep_separator:
             parts_with_sep = re.split(f"({separator})", text)
-            parts = list(parts_with_sep)
+            parts = []
             if keep_separator == "end":
                 for i in range(0, len(parts_with_sep) - 1, 2):
-                    parts[i] = parts_with_sep[i] + parts_with_sep[i + 1]
+                    parts.append(parts_with_sep[i] + parts_with_sep[i + 1])
             else:
                 for i in range(1, len(parts_with_sep), 2):
-                    parts[i - 1] = parts_with_sep[i - 1] + parts_with_sep[i]
+                    parts.append(parts_with_sep[i] + parts_with_sep[i + 1])
+            
             if len(parts_with_sep) % 2 == 0:
-                parts += parts_with_sep[-1:]
+                parts.append(parts_with_sep[-1])
+
             if keep_separator == "end":
-                parts = [*parts, parts_with_sep[-1]]
+                parts.append(parts_with_sep[-1])
             else:
-                parts = [parts_with_sep[0], *parts]
+                parts = [parts_with_sep[0]] + parts
         else:
             parts = re.split(separator, text)
     else:
@@ -130,8 +132,39 @@ class ChunkStrategyCharRecursive(ChunkStrategy):
         part itself exceed the buffer size, 
         with poor context.
         """
+
+        # Find correct separator
+        return self._split_recursive(doc, self.separators)
+
+
+    def _hard_cut(self, text: str) -> list[str]:
+        step = max(1, self.max_chunk_size - self.chunk_overlap)
+        return [
+            text[i : i + self.max_chunk_size]
+            for i in range(0, len(text), step)
+        ]
+
+    def _split_recursive(self, doc: Document, seps: tuple[str]) -> list[str]:
+
         text = doc.text
-        raw_chunks = self._split_recursive(text, self.separators)
+
+        # Find correct separator
+        separator = self.separators[-1]
+        new_separators = []
+        for i, sep in enumerate(self.separators):
+            sep_escaped = sep if self.is_sep_regexp else re.escape(sep)
+            if not sep:
+                separator = sep
+                break
+            if re.search(sep_escaped, text):
+                separator = sep
+                new_separators = self.separators[i + 1:]
+                break
+
+        text = doc.text
+        raw_chunks = _split_text_with_regex(text, separator, keep_separator=self.keep_separator)
+        
+        
         if self.chunk_overlap <= 0 or len(raw_chunks) <= 1:
             return raw_chunks
 
@@ -145,54 +178,6 @@ class ChunkStrategyCharRecursive(ChunkStrategy):
                 combined = f"{prefix}{chunk}"
                 overlapped.append(combined)
         return overlapped
-
-
-    def _hard_cut(self, text: str) -> list[str]:
-        step = max(1, self.max_chunk_size - self.chunk_overlap)
-        return [
-            text[i : i + self.max_chunk_size]
-            for i in range(0, len(text), step)
-        ]
-
-    def _split_recursive(self, text: str, seps: tuple[str]) -> list[str]:
-
-        if self.len_fn(text) <= self.max_chunk_size:
-            return [text] if text else []
-
-        sep = seps[0]
-        next_seps = seps[1:]
-
-        if sep == "":
-            return self._hard_cut(text)
-
-        parts = text.split(sep)
-        final_chunks: list[str] = []
-        buffer = ""
-
-        for part in parts:
-            candidate = f"{buffer}{sep}{part}" if buffer else part
-
-            if self.len_fn(candidate) <= self.max_chunk_size:
-                buffer = candidate
-            else:
-                if buffer:
-                    final_chunks.append(buffer)
-                    buffer = ""
-                if self.len_fn(part) <= self.max_chunk_size:
-                    buffer = part
-                else:
-                    # Recursively break oversized parts
-                    sub_chunks = self._split_recursive(part, next_seps)
-                    if sub_chunks:
-                        # Keep the last chunk of this
-                        # function in case it can be merged later
-                        final_chunks.extend(sub_chunks[:-1])
-                        buffer = sub_chunks[-1]
-
-        if buffer:
-            final_chunks.append(buffer)
-
-        return final_chunks
 
     @classmethod
     def from_language(

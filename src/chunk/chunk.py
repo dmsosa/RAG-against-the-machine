@@ -40,7 +40,7 @@ class Language(Enum):
 
 class ChunkStrategy(ABC, BaseModel):
     max_chunk_size: int = Field(gt=0, le=2000)
-    chunk_overlap: int = Field(ge=0, le=2000, default=50)
+    chunk_overlap: int = Field(ge=0, le=2000, default=150)
     len_fn: Callable[[str], int] = len
     keep_separator: bool | Literal["start", "end"] = False,  # noqa: FBT001,FBT002
     add_start_index: bool = False,  # noqa: FBT001,FBT002
@@ -104,6 +104,7 @@ class ChunkStrategy(ABC, BaseModel):
                         total + len_ + (
                             separator_len if len(current_merge) > 0 else 0
                             ) > self.max_chunk_size
+                            and total > 0
                     ):
                         total -= self.len_fn(current_merge[0]) + (
                             separator_len if len(current_merge) > 1 else 0

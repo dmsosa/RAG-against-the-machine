@@ -53,7 +53,7 @@ class Indexer(BaseModel):
                 elif doc.file_path.endswith((".md", ".txt")):
                     res = chunkertext.chunk_text(doc)
                 else:
-                    res = chunkerrecursive.chunk_text(doc)
+                    res = chunkertext.chunk_text(doc)
                 i += 1
             except Exception as e:
                 print(
