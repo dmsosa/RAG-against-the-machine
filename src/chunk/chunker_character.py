@@ -1,30 +1,27 @@
 
 
 
-from typing import Any, Callable
-
+from typing import Any, Callable, Literal
 from pydantic import Field
+import regex as re
 
 from src.chunk.chunk import ChunkStrategy, Language
 from src.model.models import Chunk, Document
 
 
 class ChunkStrategyChar(ChunkStrategy):
-    separators: tuple[str, ...] = Field(
-        default=["\n\n", "\n", ". ", " ", ""]
+    separator: tuple[str, ...] = Field(
+        default="\n\n"
         )
-    len_fn: Callable[[str], int]
+    is_sep_regexp: bool = False
 
     def chunk_text(self, doc: Document) -> list[str]:
         """
         Split a python document into chunks.
 
         Uses recursion to split text with a hierarchy
-        of separators. Starting from bigger logical
-        boundaries (like paragraphs), it does not always
-        create chunks with the exact chunk_size, usually
-        creates smaller chunks, in order to avoid connecting
-        parts that would exceed the chunk size.
+        of separators. This characterSplitter just
+        uses the paragraph separator...
         
         Receives:
         text
@@ -109,6 +106,21 @@ class ChunkStrategyChar(ChunkStrategy):
         return final_chunks
 
 
+def _split_text_with_regex(
+        text: str, separator: str, *,
+        keep_separator: bool | Literal["start", "end"]
+) -> list[str]:
+
+    if separator:
+        if keep_separator:
+            parts = re.split(f"({separator})", text)
+            if keep_separator == "end":
+                pass
+        else:
+            parts = re.split(separator, text)
+    else:
+        parts = list(text)
+    return [s for s in parts if s]
 class ChunkStrategyCharRecursive(ChunkStrategy):
     separators: tuple[str, ...] = Field(
         default=["\n\n", "\n", ". ", " ", ""]
@@ -201,7 +213,7 @@ class ChunkStrategyCharRecursive(ChunkStrategy):
         for part in parts:
             candidate = f"{buffer}{sep}{part}" if buffer else part
 
-            if self.len_fn(part) <= self.max_chunk_size:
+            if self.len_fn(candidate) <= self.max_chunk_size:
                 buffer = candidate
             else:
                 if buffer:
